@@ -16,7 +16,7 @@
 <p align="center">
   <a href="#中文说明">中文</a> ·
   <a href="#english">English</a> ·
-  <a href="https://github.com/xicunwus2025-sys/codex-led-widget/releases">Download</a>
+  <a href="https://github.com/zxy160/codex-led-widget/releases">Download</a>
 </p>
 
 ---
@@ -51,7 +51,7 @@ Codex LED Widget 是一个 Windows 桌面悬浮小组件，用于显示本机 Co
 
 - 🔄 **自动刷新额度**
   - 自动读取 Codex 使用情况
-  - 到额度重置时间后会再次刷新
+  - 每 60 秒刷新一次，也可手动刷新
 
 - 🔐 **隐私友好**
   - 使用本机已有的 Codex 登录状态
@@ -78,9 +78,9 @@ Codex LED Widget 是一个 Windows 桌面悬浮小组件，用于显示本机 Co
 
 请前往 **Releases** 页面下载最新版 Windows `.exe` 文件：
 
-👉 [前往 Releases 下载](https://github.com/xicunwus2025-sys/codex-led-widget/releases)
+👉 [前往 Releases 下载](https://github.com/zxy160/codex-led-widget/releases)
 
-当前版本：`v0.1.0`
+当前版本：`v0.1.1`
 
 ---
 
@@ -94,7 +94,7 @@ Codex LED Widget 是一个 Windows 桌面悬浮小组件，用于显示本机 Co
 
 ## 📦 使用方法
 
-1. 打开 [Releases](https://github.com/xicunwus2025-sys/codex-led-widget/releases) 页面。
+1. 打开 [Releases](https://github.com/zxy160/codex-led-widget/releases) 页面。
 2. 下载最新版本的 `.exe` 文件。
 3. 确保电脑上已经安装并登录 Codex。
 4. 双击运行 `.exe`。
@@ -135,7 +135,7 @@ Codex LED Widget 设计目标是本地化、轻量、隐私友好。
 克隆仓库：
 
 ```bash
-git clone https://github.com/xicunwus2025-sys/codex-led-widget.git
+git clone https://github.com/zxy160/codex-led-widget.git
 cd codex-led-widget
 ````
 
@@ -163,7 +163,7 @@ npm start
 npm run build
 ```
 
-打包完成后，生成文件会出现在 `dist` 文件夹中。
+发布时上传 `dist/Codex-Quota-Widget-0.1.1-win-x64.exe`。这个便携包包含 Electron、ffmpeg.dll 和界面资源，可单文件分发。`dist/win-unpacked/` 需要整个目录一起运行。
 
 ---
 
@@ -275,7 +275,7 @@ It uses a transparent liquid-glass style interface and a simple red / yellow / g
 * 🔄 **Automatic refresh**
 
   * Reads Codex usage automatically
-  * Refreshes again after the quota reset time
+  * Refreshes every 60 seconds and on demand
 
 * 🔐 **Privacy-friendly**
 
@@ -303,9 +303,9 @@ It uses a transparent liquid-glass style interface and a simple red / yellow / g
 
 Download the latest Windows `.exe` from the **Releases** page:
 
-👉 [Download from Releases](https://github.com/xicunwus2025-sys/codex-led-widget/releases)
+👉 [Download from Releases](https://github.com/zxy160/codex-led-widget/releases)
 
-Current version: `v0.1.0`
+Current version: `v0.1.1`
 
 ---
 
@@ -319,7 +319,7 @@ Current version: `v0.1.0`
 
 ## 📦 How to Use
 
-1. Go to the [Releases](https://github.com/xicunwus2025-sys/codex-led-widget/releases) page.
+1. Go to the [Releases](https://github.com/zxy160/codex-led-widget/releases) page.
 2. Download the latest `.exe` file.
 3. Make sure Codex is installed and signed in on your computer.
 4. Double-click the `.exe` to run the widget.
@@ -359,7 +359,7 @@ Codex LED Widget is designed to be local and privacy-friendly.
 Clone the repository:
 
 ```bash
-git clone https://github.com/xicunwus2025-sys/codex-led-widget.git
+git clone https://github.com/zxy160/codex-led-widget.git
 cd codex-led-widget
 ```
 
@@ -387,7 +387,7 @@ Build Windows portable executable:
 npm run build
 ```
 
-The output file will be generated in the `dist` folder.
+Upload `dist/Codex-Quota-Widget-0.1.1-win-x64.exe` to Releases. This portable executable includes Electron, ffmpeg.dll and the widget UI. The executable under `dist/win-unpacked/` requires the rest of that directory.
 
 ---
 

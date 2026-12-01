@@ -5,17 +5,30 @@ const path = require("node:path");
 const DEFAULT_TIMEOUT_MS = 12000;
 
 function resolveCodexPath() {
-  const localAppData = process.env.LOCALAPPDATA || "";
-  const candidates = [
-    process.env.CODEX_CLI_PATH,
-    path.join(localAppData, "OpenAI", "Codex", "bin", "codex.exe")
-  ].filter(Boolean);
+  const override = process.env.CODEX_CLI_PATH;
+  if (override && fs.statSync(override, { throwIfNoEntry: false })?.isFile()) return override;
+  if (!process.env.LOCALAPPDATA) return "codex";
 
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+  const bin = path.join(process.env.LOCALAPPDATA, "OpenAI", "Codex", "bin");
+  const direct = path.join(bin, "codex.exe");
+  if (fs.statSync(direct, { throwIfNoEntry: false })?.isFile()) return direct;
+
+  // Desktop updates can leave more than one version directory under bin.
+  try {
+    let newest;
+    for (const entry of fs.readdirSync(bin, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(bin, entry.name, "codex.exe");
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      if (stat?.isFile() && (!newest || stat.mtimeMs > newest.time)) {
+        newest = { file, time: stat.mtimeMs };
+      }
+    }
+    if (newest) return newest.file;
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
   }
-
-  return "codex";
+  return "codex"; // Standalone CLI on PATH.
 }
 
 async function getQuota() {
@@ -142,7 +155,7 @@ function requestRateLimits() {
           clientInfo: {
             name: "codex-led-widget",
             title: "Codex LED Widget",
-            version: "0.1.0"
+            version: require("../../package.json").version
           },
           capabilities: null
         });
