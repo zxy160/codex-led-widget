@@ -2,6 +2,9 @@ const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, screen } = 
 const path = require("node:path");
 const { getQuota } = require("./quota-service");
 
+// This small, mostly static window doesn't need a hardware compositing context.
+app.disableHardwareAcceleration();
+
 let mainWindow;
 let tray;
 let isAlwaysOnTop = true;
