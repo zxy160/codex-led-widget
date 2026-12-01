@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, screen } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs");
 const { getQuota } = require("./quota-service");
 
 // This small, mostly static window doesn't need a hardware compositing context.
@@ -8,13 +9,20 @@ app.disableHardwareAcceleration();
 let mainWindow;
 let tray;
 let isAlwaysOnTop = true;
+let ballOnly = false;
+let fullSize = [390, 236];
+let ballSize = 128;
+
+function ballPreferencePath() {
+  return path.join(app.getPath("userData"), "five-hour-ball.enabled");
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 390,
-    height: 236,
-    minWidth: 320,
-    minHeight: 194,
+    width: ballOnly ? ballSize : fullSize[0],
+    height: ballOnly ? ballSize : fullSize[1],
+    minWidth: ballOnly ? 64 : 320,
+    minHeight: ballOnly ? 64 : 194,
     frame: false,
     transparent: true,
     resizable: true,
@@ -29,7 +37,13 @@ function createWindow() {
     }
   });
 
-  mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+  mainWindow.setAspectRatio(ballOnly ? 1 : 0);
+  mainWindow.webContents.on("did-finish-load", () => {
+    mainWindow.webContents.send("window:ballOnly", ballOnly);
+  });
+  mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"), {
+    query: { view: ballOnly ? "ball" : "full" }
+  });
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
     placeWindowTopRight();
@@ -62,6 +76,8 @@ function rebuildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "显示/隐藏", click: toggleWindow },
+      { label: "只显示 5 小时额度球", type: "checkbox", checked: ballOnly,
+        click: item => setBallOnly(item.checked) },
       { label: "刷新额度", click: () => mainWindow?.webContents.send("quota:refresh") },
       {
         label: isAlwaysOnTop ? "取消置顶" : "置顶",
@@ -71,6 +87,27 @@ function rebuildTrayMenu() {
       { label: "退出", click: () => app.quit() }
     ])
   );
+}
+
+function setBallOnly(enabled) {
+  const bounds = mainWindow.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
+  if (enabled) fullSize = [bounds.width, bounds.height];
+  else ballSize = Math.min(bounds.width, bounds.height);
+  ballOnly = enabled;
+  mainWindow.setMinimumSize(enabled ? 64 : 320, enabled ? 64 : 194);
+  mainWindow.setAspectRatio(enabled ? 1 : 0);
+  const [width, height] = enabled ? [ballSize, ballSize] : fullSize;
+  const x = Math.max(area.x, Math.min(bounds.x + bounds.width - width, area.x + area.width - width));
+  const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - height));
+  mainWindow.setBounds({ x, y, width, height });
+  mainWindow.webContents.send("window:ballOnly", enabled);
+  try {
+    if (enabled) fs.writeFileSync(ballPreferencePath(), "");
+    else fs.rmSync(ballPreferencePath(), { force: true });
+  } catch (error) {
+    console.warn("Could not save the tray display preference:", error.message);
+  }
 }
 
 function setAlwaysOnTop(value) {
@@ -94,6 +131,7 @@ function toggleWindow() {
 }
 
 app.whenReady().then(() => {
+  ballOnly = fs.existsSync(ballPreferencePath());
   createWindow();
   createTray();
 

@@ -72,8 +72,8 @@ function normalizeSnapshot(snapshot) {
 }
 
 function normalizeWindow(window) {
-  if (!window) return null;
-  const usedPercent = clampPercent(Number(window.usedPercent || 0));
+  if (window?.usedPercent == null || !Number.isFinite(Number(window.usedPercent))) return null;
+  const usedPercent = clampPercent(Number(window.usedPercent));
   return {
     usedPercent,
     remainingPercent: clampPercent(100 - usedPercent),

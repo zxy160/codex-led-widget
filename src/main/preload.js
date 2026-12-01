@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("codexQuota", {
   getQuota: () => ipcRenderer.invoke("quota:get"),
+  onBallOnlyChanged: callback => ipcRenderer.on("window:ballOnly", (_event, value) => callback(value)),
   minimize: () => ipcRenderer.invoke("window:minimize"),
   close: () => ipcRenderer.invoke("window:close"),
   getAlwaysOnTop: () => ipcRenderer.invoke("window:alwaysOnTop:get"),

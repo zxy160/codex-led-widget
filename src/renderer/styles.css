@@ -50,3 +50,16 @@ button svg { width: 0.8125rem; height: 0.8125rem; fill: none; stroke: currentCol
 .status { gap: 0.375rem; margin-top: 0.5rem; color: #c2ceda; font-size: 0.625rem; }
 .status-dot { height: 0.375rem; width: 0.375rem; flex: none; }
 #statusText { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.ball-only { padding: 0; }
+.ball-only .widget {
+  display: grid; place-items: center; height: 100vh; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+.ball-only .ambient, .ball-only .titlebar, .ball-only .quota-panel,
+.ball-only .status, .ball-only #remainingLabel { display: none; }
+.ball-only .content { display: block; margin: 0; }
+.ball-only .liquid-meter {
+  width: calc(100vmin - 4px); height: calc(100vmin - 4px); -webkit-app-region: drag;
+}
+.ball-only #remaining { font-size: 28vmin; }

@@ -12,6 +12,7 @@ const words = {
 };
 let lang = localStorage.getItem("widgetLanguage") === "en" ? "en" : "zh";
 let pinned = true;
+let ballOnly = new URLSearchParams(location.search).get("view") === "ball";
 let quota;
 let problem = "";
 let busy = false;
@@ -30,7 +31,10 @@ function render() {
   const t = words[lang];
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   for (const id of ["brandName","remainingLabel","primaryLabel","secondaryLabel","planLabel"]) element(id).textContent = t[id];
-  const percent = quota?.remainingPercent;
+  const windows = [quota?.primary, quota?.secondary];
+  const fiveHour = windows.find(w => w?.windowDurationMins === 300);
+  const percent = ballOnly ? (problem ? null : fiveHour?.remainingPercent) : quota?.remainingPercent;
+  document.body.classList.toggle("ball-only", ballOnly);
   let state = "loading";
   if (problem) state = "error";
   else if (Number.isFinite(percent)) state = percent <= 0 ? "empty" : percent < 10 ? "warn" : "ok";
@@ -39,8 +43,7 @@ function render() {
   element("stateText").textContent = t[state];
   element("remaining").textContent = Number.isFinite(percent) ? percent + "%" : "—";
   element("liquidFill").style.height = (percent ?? 0) + "%";
-  const windows = [quota?.primary, quota?.secondary];
-  element("primaryText").textContent = formatWindow(windows.find(w => w?.windowDurationMins === 300));
+  element("primaryText").textContent = formatWindow(fiveHour);
   element("secondaryText").textContent = formatWindow(windows.find(w => w?.windowDurationMins === 10080));
   element("planText").textContent = quota?.planType?.toUpperCase() || "—";
   const last = quota ? t.updated + " " + new Date(quota.fetchedAt).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-GB", {hour12:false}) : "";
@@ -83,6 +86,7 @@ element("closeBtn").onclick = () => api.close();
 element("pinBtn").onclick = () => api.setAlwaysOnTop(!pinned);
 api.onAlwaysOnTopChanged(value => { pinned = value; render(); });
 api.onRefresh(refresh);
+api.onBallOnlyChanged(value => { ballOnly = value; render(); });
 api.getAlwaysOnTop().then(value => { pinned = value; render(); });
 render();
 refresh();
