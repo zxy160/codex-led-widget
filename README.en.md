@@ -6,6 +6,6 @@ See your remaining Codex quota for the five-hour and weekly windows on your Wind
 
 **[Download for Windows x64](https://github.com/zxy160/codex-led-widget/releases/latest)**
 
-Sign in to Codex on your PC, then download the portable `.exe` from the release page and double-click it to launch.
+Sign in to Codex on your PC, then download the portable `.exe` from the release page and double-click it to launch. Click the system tray icon to hide or show the widget.
 
 <p><img src="assets/1.png" width="280" alt="Preview of the Codex quota widget"></p>

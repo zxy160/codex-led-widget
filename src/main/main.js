@@ -16,7 +16,7 @@ function createWindow() {
     transparent: true,
     resizable: false,
     alwaysOnTop: isAlwaysOnTop,
-    skipTaskbar: false,
+    skipTaskbar: true,
     show: false,
     backgroundColor: "#00000000",
     webPreferences: {
@@ -47,9 +47,7 @@ function placeWindowTopRight() {
 }
 
 function createTray() {
-  const icon = nativeImage.createFromDataURL(
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAK0lEQVR42mNk+M9Qz0AEYBxVSFUBCzAyMjL8Z2BgYJjFqIGjBo4aOAIAgV4EfpO0k7EAAAAASUVORK5CYII="
-  );
+  const icon = nativeImage.createFromPath(path.join(__dirname, "tray.png"));
   tray = new Tray(icon);
   tray.setToolTip("Codex Quota Widget");
   rebuildTrayMenu();
