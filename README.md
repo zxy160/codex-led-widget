@@ -6,6 +6,6 @@
 
 **[下载 Windows x64 便携版](https://github.com/zxy160/codex-led-widget/releases/latest)**
 
-先在本机登录 Codex，再从发布页下载 `.exe` 文件，双击即可运行。单击右下角的托盘图标可隐藏或显示悬浮窗。
+先在本机登录 Codex，再从发布页下载 `.exe` 文件，双击即可运行。拖动窗口边缘或角落可以调整大小。单击右下角的托盘图标可隐藏或显示悬浮窗。
 
 <p><img src="assets/1.png" width="280" alt="Codex 额度悬浮窗预览"></p>
