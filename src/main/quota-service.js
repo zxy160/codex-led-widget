@@ -2,7 +2,20 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const DEFAULT_TIMEOUT_MS = 12000;
+const DEFAULT_TIMEOUT_MS = 20000;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAYS_MS = [500, 1500];
+
+function writeDiagnostic(error) {
+  try {
+    const base = process.env.LOCALAPPDATA || process.env.TEMP || process.cwd();
+    const file = path.join(base, "Codex LED Widget", "quota-errors.log");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `[${new Date().toISOString()}] ${error.stack || error.message || error}\n`);
+  } catch {
+    // Diagnostics must not change refresh behavior.
+  }
+}
 
 function resolveCodexPath() {
   const override = process.env.CODEX_CLI_PATH;
@@ -32,7 +45,21 @@ function resolveCodexPath() {
 }
 
 async function getQuota() {
-  const response = await requestRateLimits();
+  let response;
+  let lastError;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    try {
+      response = await requestRateLimits();
+      break;
+    } catch (error) {
+      lastError = error;
+      writeDiagnostic(error);
+      if (attempt < MAX_ATTEMPTS - 1) {
+        await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt] || 1500));
+      }
+    }
+  }
+  if (!response) throw new Error(`Quota refresh failed after ${MAX_ATTEMPTS} attempts: ${lastError?.message || "unknown error"}`);
   const snapshot =
     response.rateLimitsByLimitId?.codex ||
     response.rateLimits ||
@@ -159,12 +186,14 @@ function requestRateLimits() {
           },
           capabilities: null
         });
+        // The app-server protocol requires this notification before requests.
+        child.stdin.write(`${JSON.stringify({ method: "initialized", params: {} })}\n`);
         const result = await send("account/rateLimits/read");
         cleanup();
         resolve(result);
       } catch (error) {
         cleanup();
-        reject(new Error(stderr || error.message));
+        reject(new Error(error.message || stderr.trim() || "Codex app-server request failed"));
       }
     })();
   });

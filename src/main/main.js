@@ -3,6 +3,11 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { getQuota } = require("./quota-service");
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
 // This small, mostly static window doesn't need a hardware compositing context.
 app.disableHardwareAcceleration();
 
@@ -131,6 +136,13 @@ function toggleWindow() {
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
+  app.on("second-instance", () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
   ballOnly = fs.existsSync(ballPreferencePath());
   createWindow();
   createTray();
