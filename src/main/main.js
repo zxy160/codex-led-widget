@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, screen } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { getQuota } = require("./quota-service");
+const { getQuota, shutdownQuota } = require("./quota-service");
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -134,6 +134,8 @@ function toggleWindow() {
     mainWindow.focus();
   }
 }
+
+app.on("before-quit", shutdownQuota);
 
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;

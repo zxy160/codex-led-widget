@@ -1,19 +1,25 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { createInterface } = require("node:readline");
+const { setTimeout: delay } = require("node:timers/promises");
 
-const DEFAULT_TIMEOUT_MS = 20000;
+const REQUEST_TIMEOUT_MS = 30000;
 const MAX_ATTEMPTS = 3;
-const RETRY_DELAYS_MS = [500, 1500];
+const RETRY_DELAYS_MS = [1000, 3000];
+
+function logPath() {
+  const base = process.env.LOCALAPPDATA || process.env.TEMP || process.cwd();
+  return path.join(base, "Codex LED Widget", "quota-errors.log");
+}
 
 function writeDiagnostic(error) {
   try {
-    const base = process.env.LOCALAPPDATA || process.env.TEMP || process.cwd();
-    const file = path.join(base, "Codex LED Widget", "quota-errors.log");
+    const file = logPath();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, `[${new Date().toISOString()}] ${error.stack || error.message || error}\n`);
   } catch {
-    // Diagnostics must not change refresh behavior.
+    // Diagnostics must never make a quota refresh fail differently.
   }
 }
 
@@ -44,22 +50,43 @@ function resolveCodexPath() {
   return "codex"; // Standalone CLI on PATH.
 }
 
-async function getQuota() {
-  let response;
-  let lastError;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+let server;
+let inFlight;
+const shutdown = new AbortController();
+
+function getQuota() {
+  // Window, tray and timer refreshes share the entire request, including retries.
+  if (!inFlight) {
+    inFlight = refreshQuota().finally(() => { inFlight = undefined; });
+  }
+  return inFlight;
+}
+
+function shutdownQuota() {
+  shutdown.abort();
+  server?.close();
+}
+
+async function refreshQuota() {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    shutdown.signal.throwIfAborted();
     try {
-      response = await requestRateLimits();
-      break;
-    } catch (error) {
-      lastError = error;
-      writeDiagnostic(error);
-      if (attempt < MAX_ATTEMPTS - 1) {
-        await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt] || 1500));
+      if (!server || server.closed) {
+        server = createServer();
+        await server.initialize();
       }
+      const response = await server.request("account/rateLimits/read");
+      return readSnapshot(response);
+    } catch (error) {
+      if (shutdown.signal.aborted) throw error;
+      writeDiagnostic(error);
+      if (attempt === MAX_ATTEMPTS - 1) throw error;
+      await delay(RETRY_DELAYS_MS[attempt], undefined, { signal: shutdown.signal });
     }
   }
-  if (!response) throw new Error(`Quota refresh failed after ${MAX_ATTEMPTS} attempts: ${lastError?.message || "unknown error"}`);
+}
+
+function readSnapshot(response) {
   const snapshot =
     response.rateLimitsByLimitId?.codex ||
     response.rateLimits ||
@@ -114,111 +141,94 @@ function clampPercent(value) {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function requestRateLimits() {
-  const codexPath = resolveCodexPath();
-  const child = spawn(codexPath, ["app-server", "--listen", "stdio://"], {
+function createServer() {
+  const child = spawn(resolveCodexPath(), ["app-server", "--listen", "stdio://"], {
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true
   });
-
-  let buffer = "";
-  let stderr = "";
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  let closed = false;
   let nextId = 1;
-  const pending = new Map();
+  let pending;
 
-  const cleanup = () => {
-    for (const request of pending.values()) {
-      clearTimeout(request.timer);
+  function close(reason = new Error("Codex app-server stopped")) {
+    if (closed) return;
+    closed = true;
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending.reject(reason);
+      pending = undefined;
     }
-    pending.clear();
-    if (!child.killed) child.kill();
-  };
+    lines.close();
+    if (child.pid && child.exitCode === null && !child.killed) child.kill();
+  }
 
-  const send = (method, params) => {
-    const id = nextId++;
-    const payload = params === undefined ? { id, method } : { id, method, params };
-    child.stdin.write(`${JSON.stringify(payload)}\n`);
+  child.on("error", close);
+  child.once("exit", (code, signal) => close(new Error(`Codex app-server exited (${signal ?? code})`)));
+  for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on("error", close);
+  // Background model refresh messages are unrelated to the quota RPC.
+  child.stderr.resume();
+  lines.on("error", close);
+  lines.once("close", () => close(new Error("Codex app-server output closed")));
+  lines.on("line", line => {
+    if (!pending) return;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message?.id !== pending.id || message.method) return;
+    const current = pending;
+    pending = undefined;
+    clearTimeout(current.timer);
+    if (message.error) {
+      current.reject(new Error(message.error.message || "Codex request failed"));
+    } else {
+      current.resolve(message.result);
+    }
+  });
 
+  function write(payload) {
+    try {
+      child.stdin.write(JSON.stringify(payload) + "\n", error => {
+        if (error) close(error);
+      });
+    } catch (error) {
+      close(error);
+    }
+  }
+
+  function request(method, params) {
     return new Promise((resolve, reject) => {
+      if (closed) return reject(new Error("Codex app-server disconnected"));
+      const id = nextId++;
       const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`Codex request timed out: ${method}`));
-      }, DEFAULT_TIMEOUT_MS);
-      pending.set(id, { resolve, reject, timer });
+        close(new Error(`Codex request timed out: ${method}`));
+      }, REQUEST_TIMEOUT_MS);
+      pending = { id, timer, resolve, reject };
+      write({ id, method, params });
     });
-  };
+  }
 
-  child.stdout.on("data", (chunk) => {
-    buffer += chunk.toString("utf8");
-    let newlineIndex;
-    while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, newlineIndex).trim();
-      buffer = buffer.slice(newlineIndex + 1);
-      if (!line) continue;
-      handleMessage(line, pending);
+  async function initialize() {
+    try {
+      await request("initialize", {
+        clientInfo: {
+          name: "codex-led-widget",
+          title: "Codex LED Widget",
+          version: require("../../package.json").version
+        },
+        capabilities: null
+      });
+      if (!closed) write({ method: "initialized", params: {} });
+    } catch (error) {
+      close(error);
+      throw error;
     }
-  });
-
-  child.stderr.on("data", (chunk) => {
-    stderr += chunk.toString("utf8");
-  });
-
-  return new Promise((resolve, reject) => {
-    child.once("error", (error) => {
-      cleanup();
-      reject(error);
-    });
-
-    child.once("exit", (code) => {
-      if (pending.size > 0) {
-        cleanup();
-        reject(new Error(stderr || `Codex app-server exited with code ${code}`));
-      }
-    });
-
-    (async () => {
-      try {
-        await send("initialize", {
-          clientInfo: {
-            name: "codex-led-widget",
-            title: "Codex LED Widget",
-            version: require("../../package.json").version
-          },
-          capabilities: null
-        });
-        // The app-server protocol requires this notification before requests.
-        child.stdin.write(`${JSON.stringify({ method: "initialized", params: {} })}\n`);
-        const result = await send("account/rateLimits/read");
-        cleanup();
-        resolve(result);
-      } catch (error) {
-        cleanup();
-        reject(new Error(error.message || stderr.trim() || "Codex app-server request failed"));
-      }
-    })();
-  });
-}
-
-function handleMessage(line, pending) {
-  let message;
-  try {
-    message = JSON.parse(line);
-  } catch {
-    return;
   }
 
-  if (!Object.prototype.hasOwnProperty.call(message, "id")) return;
-  const request = pending.get(message.id);
-  if (!request) return;
-
-  clearTimeout(request.timer);
-  pending.delete(message.id);
-
-  if (message.error) {
-    request.reject(new Error(message.error.message || JSON.stringify(message.error)));
-  } else {
-    request.resolve(message.result);
-  }
+  return { initialize, request, close, get closed() { return closed; } };
 }
 
-module.exports = { getQuota, normalizeSnapshot };
+module.exports = { getQuota, normalizeSnapshot, shutdownQuota };
